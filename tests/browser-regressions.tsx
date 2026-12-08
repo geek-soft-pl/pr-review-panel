@@ -67,6 +67,76 @@ const cases: Array<[string, (root: ReturnType<typeof createRoot>) => Promise<voi
     check(requests.filter((url) => url.search.includes('is%3Amerged')).length === 1, 'History was fetched more than once');
     check(!requests.some((url) => /timeline|reviews/.test(url.pathname)), 'Per-PR history fetched before Load Reviews');
   }],
+  ['To Review and the favicon follow the visible review queue', async (root) => {
+    const approvedKey = 'github_pr_panel_hide_approved_open';
+    const draftsKey = 'github_pr_panel_hide_drafts_to_review';
+    const directKey = 'github_pr_panel_only_direct_review_requests';
+    const saved = [approvedKey, draftsKey, directKey].map(key => [key, localStorage.getItem(key)] as const);
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+    const plainIcon = favicon.href;
+    const pulls = Array.from({ length: 19 }, (_, i) => searchItem(i + 1));
+    globalThis.fetch = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/user/teams') return json([]);
+      if (url.pathname === '/search/issues') {
+        const query = url.searchParams.get('q') ?? '';
+        const items = query.includes('reviewed-by:me') ? pulls.slice(0, 13)
+          : query.includes('review-requested:me') ? pulls.slice(13) : [];
+        return json({ items, total_count: items.length, incomplete_results: false });
+      }
+      if (url.pathname.endsWith('/reviews')) {
+        const number = Number(url.pathname.split('/').at(-2));
+        return json(number <= 13 ? [{ user: { login: 'me' }, state: 'APPROVED', submitted_at: pulls[0].updated_at }] : []);
+      }
+      if (url.pathname === '/graphql') {
+        return json({ data: Object.fromEntries(pulls.map((_, i) => [`p${i}`, { pullRequest: { isDraft: true } }])) });
+      }
+      throw new Error(`Unexpected fixture request: ${url.pathname}`);
+    };
+    try {
+      localStorage.setItem(approvedKey, 'true');
+      localStorage.setItem(draftsKey, 'false');
+      localStorage.setItem(directKey, 'false');
+      await act(async () => { root.render(<Dashboard userLogin="me" orgs={['org']} />); });
+      const reviewTab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(el => el.textContent?.includes('To Review'))!;
+      await act(async () => { reviewTab.click(); });
+      await until(() => !!host.querySelector('tbody a'));
+      const checkCounts = async (expected: number) => {
+        check(host.querySelectorAll('tbody tr').length === expected, `Expected ${expected} visible PRs`);
+        const badge = reviewTab.querySelector('.MuiBadge-badge');
+        check(badge?.textContent === String(expected), `Expected tab count ${expected}, got ${badge?.textContent}`);
+        const svg = new DOMParser().parseFromString(await (await originalFetch(favicon.href)).text(), 'image/svg+xml');
+        const label = svg.querySelector('text')!;
+        const background = svg.querySelector('rect')!;
+        check(label?.textContent === String(expected), `Expected favicon count ${expected}`);
+        return {
+          area: background.width.baseVal.value * background.height.baseVal.value,
+          fontSize: Number(label.getAttribute('font-size')),
+        };
+      };
+      const toggle = async (name: string) => {
+        const label = [...host.querySelectorAll('label')].find(el => el.textContent?.startsWith(name))!;
+        await act(async () => { label.click(); });
+      };
+      const singleDigit = await checkCounts(6);
+      await toggle('Hide approved');
+      const twoDigits = await checkCounts(19);
+      check(singleDigit.area > twoDigits.area && singleDigit.fontSize > twoDigits.fontSize,
+        'The single-digit favicon should have a larger badge and larger type');
+      await toggle('Hide drafts');
+      check(host.textContent?.includes('No pull requests found.'), 'The draft filter should empty the queue');
+      check(favicon.href === plainIcon, 'An empty queue should restore the plain favicon');
+      await toggle('Hide drafts');
+      await checkCounts(19);
+      await act(async () => { root.render(null); });
+      check(favicon.href === plainIcon, 'Leaving the dashboard should clear the favicon count');
+    } finally {
+      saved.forEach(([key, value]) => {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      });
+    }
+  }],
   ['Only direct review requests is shared by the open queue and loaded history', async (root) => {
     const directKey = 'github_pr_panel_only_direct_review_requests';
     const approvedKey = 'github_pr_panel_hide_approved_open';

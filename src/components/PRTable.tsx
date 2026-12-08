@@ -111,7 +111,7 @@ export const PRTable: React.FC<PRTableProps> = ({
         const day = date.getDate();
         const month = date.toLocaleDateString('en-US', { month: 'long' });
         const year = date.getFullYear();
-        return `${hours}:${minutes} ${day} ${month} ${year}`;
+        return `${hours}:${minutes} – ${day} ${month} ${year}`;
     };
 
     // Extract repo name without org prefix
@@ -247,8 +247,16 @@ export const PRTable: React.FC<PRTableProps> = ({
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     underline="hover"
-                                    color="text.secondary"
-                                    sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
+                                    color="common.white"
+                                    sx={(theme) => ({
+                                        whiteSpace: 'nowrap',
+                                        fontVariantNumeric: 'tabular-nums',
+                                        ...(theme.palette.mode === 'light' && {
+                                            bgcolor: 'grey.900',
+                                            borderRadius: 1,
+                                            px: 0.5,
+                                        }),
+                                    })}
                                 >
                                     #{pr.number}
                                 </Link>

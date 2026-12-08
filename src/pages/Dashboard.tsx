@@ -37,6 +37,7 @@ import { useHiddenPRs } from '../state/hiddenStore';
 import { useHistoryWindow, usePersistedToggle } from '../state/configStore';
 import { HistorySlider } from '../components/HistorySlider';
 import { fetchPRStatuses, prStatusKey } from '../api/pullStatus';
+import { MAX_REVIEW_BADGE_COUNT, useReviewFavicon } from '../hooks/useReviewFavicon';
 
 interface DashboardProps {
     userLogin: string;
@@ -237,6 +238,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
         }
         return list;
     }, [openPRs, hideApprovedOpen, hideDraftsToReview]);
+
+    const reviewCount = filteredOpenPRs.length;
+    useReviewFavicon(reviewCount);
 
     const draftCountOpen = useMemo(
         () => openPRs.filter(pr => pr.prStatus?.isDraft).length,
@@ -812,7 +816,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     />
                     <Tab
                         icon={
-                            <Badge badgeContent={openPRs.length} color="primary" max={99}>
+                            <Badge badgeContent={reviewCount} color="primary" max={MAX_REVIEW_BADGE_COUNT}>
                                 <RateReview />
                             </Badge>
                         }
